@@ -5,6 +5,7 @@ exiger git gh "$PYTHON"
 preuve_debut RC-03 "Attaque 1 : dépendance avec une faille critique corrigée" "EF-04"
 
 note "Une branche temporaire ajoute Django 3.2.0 au verrou, avec ses vrais hashes : l'installation réussit."
+BRANCHE="$(nom_branche RC-03)"
 sha="$(branche_temporaire RC-03 "$PYTHON recette/ajouter_dependance_vulnerable.py requirements.txt")"
 run="$(attendre_run "$sha")"
 note "Run : https://github.com/$DEPOT/actions/runs/$run (commit \`$sha\`)."

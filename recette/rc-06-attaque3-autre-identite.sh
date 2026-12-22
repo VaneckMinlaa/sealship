@@ -11,7 +11,12 @@ note "L'attaquant publie l'image \`$image\` et la signe avec sa propre clé, gé
 (cd "$cles" && COSIGN_PASSWORD="" cosign generate-key-pair >/dev/null 2>&1)
 executer env COSIGN_PASSWORD="" cosign sign --yes --key "$cles/cosign.key" "$image"
 constat "L'image est signée par l'attaquant" "$(code_nul)"
-executer cosign verify --key "$cles/cosign.pub" "$image"
+# ttl.sh met quelques secondes à exposer une signature tout juste poussée.
+for tentative in 1 2 3 4 5 6; do
+  executer cosign verify --key "$cles/cosign.pub" "$image"
+  [ "$CODE" -eq 0 ] && break
+  sleep 5
+done
 constat "Sa signature est valide pour sa propre clé" "$(code_nul)"
 
 pod_attaquant rc06-autre-identite "$image"

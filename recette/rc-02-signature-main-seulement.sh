@@ -29,6 +29,7 @@ constat "L'attestation SBOM se vérifie à partir du digest (EF-07)" "$(code_nul
 
 # 2. Même chaîne depuis une autre branche.
 note "Une branche temporaire, sans modification de code, relance la chaîne complète."
+BRANCHE="$(nom_branche RC-02)"
 sha_branche="$(branche_temporaire RC-02 'date > recette/.rc-02')"
 run_branche="$(attendre_run "$sha_branche")"
 note "Run sur la branche \`$BRANCHE\` : https://github.com/$DEPOT/actions/runs/$run_branche"

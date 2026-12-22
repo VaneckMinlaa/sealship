@@ -6,6 +6,7 @@ preuve_debut RC-01 "Un test en échec arrête le pipeline" "EF-01"
 
 note "Une branche temporaire ajoute un test qui échoue toujours, puis est poussée sur GitHub."
 modif='printf "def test_volontairement_faux():\n    assert 1 + 1 == 3\n" > tests/test_recette_rc01.py'
+BRANCHE="$(nom_branche RC-01)"
 sha="$(branche_temporaire RC-01 "$modif")"
 note "Commit poussé : \`$sha\` sur la branche \`$BRANCHE\`."
 run="$(attendre_run "$sha")"

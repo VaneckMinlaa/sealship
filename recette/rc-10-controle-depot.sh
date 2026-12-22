@@ -8,7 +8,7 @@ executer "$PYTHON" "$RACINE/ci/check_repo.py" "$RACINE"
 constat "Aucun écart dans le dépôt (secrets, versions, SHA-256, hashes, digests, USER)" "$(code_nul)"
 
 image="${IMAGE:-$(image_livree)}"
-note "Image livrée contrôlée : \`$image\`."
+note "Image contrôlée, construite par le pipeline : \`$image\`."
 executer docker pull -q "$image"
 executer docker inspect --format '{{.Config.User}}' "$image"
 constat "L'image déclare l'utilisateur 10001" "$(sortie_contient '^10001$')"

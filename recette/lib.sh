@@ -88,15 +88,28 @@ image_livree() {
 # (images anonymes, supprimées après 1 h). Affiche la référence par digest.
 publier_image_attaquant() {
   nom="ttl.sh/sealship-$(date +%s)-$$:1h"
-  docker build -q -t "$nom" "$RACINE" >/dev/null
-  docker push -q "$nom" >/dev/null
+  docker build -q -t "$nom" "$RACINE" >/dev/null || { echo "Échec du build de l'image d'attaque" >&2; return 1; }
+  # ttl.sh refuse parfois un push de façon transitoire : trois tentatives.
+  for tentative in 1 2 3; do
+    docker push -q "$nom" >/dev/null 2>&1 && break
+    [ "$tentative" = 3 ] && { echo "Échec du push vers ttl.sh après 3 tentatives" >&2; return 1; }
+    sleep 5
+  done
   docker inspect --format '{{index .RepoDigests 0}}' "$nom"
 }
 
 # pod_attaquant <nom> <image> : l'attaquant simulé tente de créer un pod.
+# Si Kyverno ne peut pas évaluer la règle à temps (registre, DNS ou Sigstore lents),
+# le pod est refusé par prudence ; on relance alors pour obtenir la vraie décision.
+# Chaque tentative reste consignée dans la preuve.
 pod_attaquant() {
-  executer kubectl --context k3d-sealship -n attaque --as="$ATTAQUANT" \
-    run "$1" --image="$2" --restart=Never
+  for tentative in 1 2 3; do
+    executer kubectl --context k3d-sealship -n attaque --as="$ATTAQUANT" \
+      run "$1" --image="$2" --restart=Never
+    printf '%s' "$SORTIE" | grep -qE "failed to evaluate policy|context deadline exceeded" || return 0
+    note "Tentative $tentative : erreur d'évaluation transitoire, nouvelle tentative."
+    sleep 5
+  done
 }
 
 nettoyer_pods_attaque() {
@@ -122,11 +135,16 @@ conclusion_job() {
   gh run view -R "$DEPOT" "$1" --json jobs --jq ".jobs[] | select(.name | startswith(\"$2\")) | .conclusion"
 }
 
-# branche_temporaire <RC> <commande de modification> : crée une branche à partir de HEAD
-# dans un worktree, applique la modification, commite et pousse. Affiche le SHA poussé.
-# La branche distante est à supprimer avec supprimer_branche.
+# nom_branche <RC> : nom unique de branche temporaire. À appeler hors de $(...) :
+#   BRANCHE="$(nom_branche RC-01)"; sha="$(branche_temporaire RC-01 "<modification>")"
+nom_branche() {
+  echo "recette/$(echo "$1" | tr 'A-Z' 'a-z')-$(date +%s)"
+}
+
+# branche_temporaire <RC> <commande de modification> : crée la branche $BRANCHE à partir
+# de HEAD dans un worktree, applique la modification, commite et pousse. Affiche le SHA.
+# La branche distante est à supprimer avec supprimer_branche "$BRANCHE".
 branche_temporaire() {
-  BRANCHE="recette/$(echo "$1" | tr 'A-Z' 'a-z')-$(date +%s)"
   wt="$(mktemp -d)"
   git -C "$RACINE" worktree add -q -b "$BRANCHE" "$wt" HEAD
   (cd "$wt" && sh -c "$2" && git add -A && git commit -q -m "Recette $1 : modification volontaire" \
