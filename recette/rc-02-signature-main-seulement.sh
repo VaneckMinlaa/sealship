@@ -23,8 +23,9 @@ note "Image livrée : \`$ref_main\`."
 
 executer cosign verify "$ref_main" --certificate-identity "$IDENTITE" --certificate-oidc-issuer "$EMETTEUR"
 constat "La signature se vérifie avec l'identité exacte du pipeline (EF-06)" "$(code_nul)"
-executer cosign verify-attestation "$ref_main" --type cyclonedx --certificate-identity "$IDENTITE" \
-  --certificate-oidc-issuer "$EMETTEUR" --output text
+# Le contenu de l'attestation (le SBOM, plus d'un Mo) n'est pas recopié dans la preuve.
+executer sh -c "cosign verify-attestation '$ref_main' --type cyclonedx --certificate-identity '$IDENTITE' \
+  --certificate-oidc-issuer '$EMETTEUR' > /dev/null"
 constat "L'attestation SBOM se vérifie à partir du digest (EF-07)" "$(code_nul)"
 
 # 2. Même chaîne depuis une autre branche.
