@@ -8,3 +8,4 @@ rapport-vulnerabilites.md
 report.xml
 .cache/
 .home/
+.demo.env

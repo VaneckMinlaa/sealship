@@ -103,7 +103,7 @@ L'exploitation (mettre à jour un outil, traiter une alerte, accorder une except
 - [x] J2 : cluster k3d, règle Kyverno `ImageValidatingPolicy`
 - [x] J3 : exceptions, recherche de composant, cinq attaques et mesures écrites
 - [ ] Première livraison signée sur `main`, puis recette complète sur le cluster
-- [ ] J4 : RC-13 par un relecteur, vidéo de moins de deux minutes
+- [ ] J4 : RC-13 par un relecteur, vidéo de moins de deux minutes ([déroulé](docs/video.md), `scripts/demo.sh`)
 
 ## Auteur
 
