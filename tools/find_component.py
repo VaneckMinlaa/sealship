@@ -194,7 +194,7 @@ def versions_livrees(image: str, paralleles: int = 8) -> list[Version]:
     with ThreadPoolExecutor(paralleles) as pool:
         sboms = list(pool.map(lambda d: sbom_verifie(image, d), par_digest))
     return [
-        Version(digest, sorted(par_digest[d]), composants_cyclonedx(s))
+        Version(d, sorted(par_digest[d]), composants_cyclonedx(s))
         for d, s in zip(par_digest, sboms) if s is not None
     ]
 

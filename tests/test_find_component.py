@@ -75,3 +75,18 @@ def test_export_sbom_verifie(monkeypatch, capsys):
     assert appels == [("ghcr.io/x/y", "sha256:" + "a" * 64)]
     assert fc.main(["--export-sbom", "ghcr.io/x/y@sha256:" + "b" * 64]) == 1
     assert fc.main(["--export-sbom", "ghcr.io/x/y:latest"]) == 2
+
+
+def test_versions_livrees_associe_chaque_digest_a_ses_tags(monkeypatch):
+    """Régression : chaque version doit porter son propre digest, pas celui du dernier tag lu."""
+    livre, branche = "sha256:" + "1" * 64, "sha256:" + "2" * 64
+    tags = {"a" * 40: livre, "b" * 40: branche, "sha256-" + "1" * 64: "sha256:" + "3" * 64}
+    monkeypatch.setattr(fc.shutil, "which", lambda _: "/usr/bin/cosign")
+    monkeypatch.setattr(fc, "jeton_registre", lambda image: "jeton")
+    monkeypatch.setattr(fc, "lister_tags", lambda image, jeton: list(tags))
+    monkeypatch.setattr(fc, "digest_du_tag", lambda image, tag, jeton: tags[tag])
+    monkeypatch.setattr(fc, "sbom_verifie", lambda image, digest: SBOM if digest == livre else None)
+
+    versions = fc.versions_livrees("ghcr.io/x/y")
+
+    assert [(v.digest, v.tags) for v in versions] == [(livre, ["a" * 40])]
