@@ -1,0 +1,60 @@
+# Déploiement de l'API de démonstration. L'image est fournie par scripts/deployer.sh :
+#   sh scripts/deployer.sh ghcr.io/vaneckminlaa/sealship@sha256:...
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sealship-demo
+  namespace: sealship
+  labels:
+    app: sealship-demo
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: sealship-demo
+  template:
+    metadata:
+      labels:
+        app: sealship-demo
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: api
+          image: IMAGE_A_DEPLOYER
+          ports:
+            - containerPort: 8000
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 128Mi}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sealship-demo
+  namespace: sealship
+spec:
+  selector:
+    app: sealship-demo
+  ports:
+    - port: 80
+      targetPort: 8000

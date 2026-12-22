@@ -1,0 +1,6 @@
+# Les fichiers qui décident de ce qui est livré exigent la revue d'un mainteneur
+# (activer « Require review from Code Owners » sur la branche main).
+/security/            @VaneckMinlaa
+/.github/             @VaneckMinlaa
+/cluster/policy/      @VaneckMinlaa
+/ci/                  @VaneckMinlaa

@@ -1,0 +1,72 @@
+# Règle d'admission sealship (EF-08, ENF-07).
+#
+# Dans un namespace protégé, un pod n'est créé que si CHACUNE de ses images :
+#   1. est signée par le workflow livraison.yml exécuté sur la branche main ;
+#   2. porte un SBOM CycloneDX attesté par la même identité ;
+#   3. est vérifiée par son digest (un tag est remplacé par le digest vérifié).
+# Si Kyverno ne répond pas, le pod est refusé (failurePolicy: Fail).
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata:
+  name: sealship-images-signees
+  annotations:
+    policies.kyverno.io/title: Images signées par le pipeline sealship
+    policies.kyverno.io/description: >-
+      Refuse toute image qui n'a pas été testée, scannée et signée par le
+      workflow GitHub Actions livraison.yml sur la branche main.
+spec:
+  validationActions: [Deny]
+  failurePolicy: Fail
+  webhookConfiguration:
+    # Maximum autorisé par Kubernetes : la première vérification télécharge la racine
+    # de confiance Sigstore (TUF), ce qui peut être lent.
+    timeoutSeconds: 30
+  evaluation:
+    background:
+      enabled: false
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        sealship.io/protege: "true"
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  # Toutes les images, quel que soit leur registre : une image inconnue est refusée.
+  matchImageReferences:
+    - glob: "*"
+  validationConfigurations:
+    mutateDigest: true
+    verifyDigest: true
+    required: true
+  attestors:
+    - name: pipeline
+      cosign:
+        keyless:
+          identities:
+            - subject: https://github.com/VaneckMinlaa/sealship/.github/workflows/livraison.yml@refs/heads/main
+              issuer: https://token.actions.githubusercontent.com
+        ctlog:
+          url: https://rekor.sigstore.dev
+  attestations:
+    - name: sbom
+      intoto:
+        type: https://cyclonedx.org/bom
+  validations:
+    - expression: >-
+        images.containers.map(image, verifyImageSignatures(image, [attestors.pipeline])).all(e, e > 0) &&
+        (!('initContainers' in images) ||
+          images.initContainers.map(image, verifyImageSignatures(image, [attestors.pipeline])).all(e, e > 0))
+      message: >-
+        sealship : image refusée, elle n'est pas signée par le pipeline sealship
+        (workflow livraison.yml sur main). Seules les images testées, scannées et
+        signées peuvent être déployées.
+    - expression: >-
+        images.containers.map(image,
+          verifyAttestationSignatures(image, attestations.sbom, [attestors.pipeline]) > 0 &&
+          extractPayload(image, attestations.sbom).predicate.bomFormat == 'CycloneDX'
+        ).all(e, e)
+      message: >-
+        sealship : image refusée, son SBOM CycloneDX est absent ou n'est pas
+        attesté par le pipeline sealship.

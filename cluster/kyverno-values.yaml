@@ -1,0 +1,15 @@
+# Valeurs Helm de Kyverno pour le cluster de démonstration.
+admissionController:
+  # Une seule réplique suffit en local. En production, en prévoir au moins trois :
+  # la règle refuse les pods quand Kyverno ne répond pas (ENF-07).
+  replicas: 1
+config:
+  # Les namespaces système ne passent jamais par les webhooks de Kyverno :
+  # le cluster peut redémarrer même si Kyverno est arrêté (ENF-07).
+  webhooks:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values: [kube-system, kube-public, kube-node-lease]
+  excludeKyvernoNamespace: true

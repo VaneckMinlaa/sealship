@@ -1,0 +1,77 @@
+import base64
+import json
+
+from tools import find_component as fc
+
+SBOM = {
+    "bomFormat": "CycloneDX",
+    "specVersion": "1.6",
+    "components": [
+        {"name": "fastapi", "version": "0.168.4", "type": "library", "purl": "pkg:pypi/fastapi@0.168.4"},
+        {"name": "debian-base", "version": "13", "components": [
+            {"name": "openssl", "version": "3.5.4", "type": "library"},
+        ]},
+        {"name": "PyYAML", "version": "6.0.3", "type": "library"},
+    ],
+}
+STATEMENT = {"_type": "https://in-toto.io/Statement/v1", "predicateType": "https://cyclonedx.org/bom", "predicate": SBOM}
+
+
+def b64(obj):
+    return base64.b64encode(json.dumps(obj).encode()).decode()
+
+
+def test_extrait_enveloppe_dsse():
+    sortie = "Verification for ... --\n" + json.dumps({"payloadType": "application/vnd.in-toto+json", "payload": b64(STATEMENT)})
+    assert fc.extraire_sbom(sortie) == SBOM
+
+
+def test_extrait_bundle_cosign3():
+    sortie = json.dumps({"mediaType": "application/vnd.dev.sigstore.bundle.v0.3+json",
+                         "dsseEnvelope": {"payload": b64(STATEMENT)}})
+    assert fc.extraire_sbom(sortie) == SBOM
+
+
+def test_ignore_autre_type_de_predicat():
+    autre = dict(STATEMENT, predicateType="https://slsa.dev/provenance/v1")
+    assert fc.extraire_sbom(json.dumps({"payload": b64(autre)})) is None
+    assert fc.extraire_sbom("pas du json") is None
+
+
+def test_composants_imbriques():
+    noms = {c.nom for c in fc.composants_cyclonedx(SBOM)}
+    assert noms == {"fastapi", "debian-base", "openssl", "PyYAML"}
+
+
+def test_recherche_normalisee_et_par_version():
+    versions = [fc.Version("sha256:aaa", ["c1"], fc.composants_cyclonedx(SBOM)),
+                fc.Version("sha256:bbb", ["c2"], [fc.Composant("fastapi", "0.160.0")])]
+    assert [v.digest for v, _ in fc.rechercher(versions, "FastAPI")] == ["sha256:aaa", "sha256:bbb"]
+    assert [v.digest for v, _ in fc.rechercher(versions, "fastapi", "0.160.0")] == ["sha256:bbb"]
+    assert [v.digest for v, _ in fc.rechercher(versions, "pyyaml")] == ["sha256:aaa"]
+    assert fc.rechercher(versions, "log4j") == []
+
+
+def test_cli_hors_ligne(tmp_path, capsys):
+    (tmp_path / "sha256-aaa.json").write_text(json.dumps(STATEMENT), encoding="utf-8")
+    (tmp_path / "sha256-bbb.json").write_text(json.dumps({"bomFormat": "CycloneDX", "components": []}), encoding="utf-8")
+    assert fc.main(["openssl", "--sbom-dir", str(tmp_path), "--json"]) == 0
+    resultat = json.loads(capsys.readouterr().out)
+    assert resultat == [{"digest": "sha256-aaa", "tags": [], "composant": "openssl", "version": "3.5.4", "purl": ""}]
+    assert fc.main(["absent", "--sbom-dir", str(tmp_path), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out) == []
+
+
+def test_export_sbom_verifie(monkeypatch, capsys):
+    appels = []
+
+    def faux_sbom_verifie(image, digest):
+        appels.append((image, digest))
+        return SBOM if digest == "sha256:" + "a" * 64 else None
+
+    monkeypatch.setattr(fc, "sbom_verifie", faux_sbom_verifie)
+    assert fc.main(["--export-sbom", "ghcr.io/x/y@sha256:" + "a" * 64]) == 0
+    assert json.loads(capsys.readouterr().out) == SBOM
+    assert appels == [("ghcr.io/x/y", "sha256:" + "a" * 64)]
+    assert fc.main(["--export-sbom", "ghcr.io/x/y@sha256:" + "b" * 64]) == 1
+    assert fc.main(["--export-sbom", "ghcr.io/x/y:latest"]) == 2

@@ -7,7 +7,7 @@
 | Rubrique | Contenu |
 | --- | --- |
 | Référence | CDC-SEALSHIP |
-| Version | 2.0 |
+| Version | 2.1 |
 | Date | 22 décembre 2026 |
 | Statut | À valider |
 | Auteur et porteur | Vaneck Minla'a Dongmo Mintidem |
@@ -23,6 +23,7 @@
 | --- | --- | --- |
 | 1.0 | 22 décembre 2026 | Première rédaction |
 | 2.0 | 22 décembre 2026 | Version formelle : acteurs, architecture, contraintes, recette, exploitation et validation |
+| 2.1 | 22 décembre 2026 | Le projet est hébergé sur GitHub : GitHub Actions remplace GitLab CI, GHCR remplace le registre GitLab, la signature utilise l'identité OIDC de GitHub Actions. Ajout de l'épinglage des actions par SHA de commit (ENF-02) et d'un risque constaté en recette (section 13) |
 
 ### Conventions
 
@@ -51,7 +52,7 @@ Sans contrôle, un cluster Kubernetes exécute toute image qu'il peut téléchar
 
 ## 2. Périmètre
 
-**Inclus :** API de démonstration, pipeline GitLab CI, SBOM, scan, signature, contrôle d'admission, attaques simulées et mesures.
+**Inclus :** API de démonstration, pipeline GitHub Actions, SBOM, scan, signature, contrôle d'admission, attaques simulées et mesures.
 
 **Exclu :** production réelle, détection d'intrusion pendant l'exécution, gestion des secrets applicatifs et conformité juridique complète au Cyber Resilience Act.
 
@@ -96,7 +97,7 @@ Le porteur du projet assure tous ces rôles. Ils restent séparés par leurs dro
 | N° | Domaine | Exigence |
 | --- | --- | --- |
 | ENF-01 | Sécurité | Aucun secret dans le dépôt, aucune clé de signature stockée |
-| ENF-02 | Sécurité | Outils du pipeline en version fixe, contrôlés par SHA-256 |
+| ENF-02 | Sécurité | Outils du pipeline en version fixe, contrôlés par SHA-256 ; actions GitHub épinglées par SHA de commit |
 | ENF-03 | Sécurité | Dépendances Python verrouillées par hash |
 | ENF-04 | Sécurité | Images de base désignées par digest |
 | ENF-05 | Sécurité | Conteneur exécuté sans droits root |
@@ -114,7 +115,7 @@ flowchart LR
     build --> scan[SBOM et scan]
     scan -->|faille critique corrigeable| stop[Arrêt]
     scan -->|conforme| sign[Signature et attestation]
-    sign --> reg[(Registre GitLab)]
+    sign --> reg[(Registre GHCR)]
     reg --> kyv{Kyverno}
     kyv -->|signature valide| run[Pod créé]
     kyv -->|sinon| refus[Pod refusé]
@@ -122,10 +123,11 @@ flowchart LR
 
 | Composant | Version | Rôle | Raison du choix |
 | --- | --- | --- | --- |
-| GitLab CI | Service en ligne | Exécuter le pipeline | Outil fréquent dans les offres DevOps |
+| GitHub Actions | Service en ligne | Exécuter le pipeline | Intégré au dépôt, gratuit pour un dépôt public |
+| GitHub Container Registry (GHCR) | Service en ligne | Stocker les images, signatures et attestations | Lié au dépôt, gratuit pour une image publique |
 | Syft | 1.58.0 | Produire le SBOM | Format CycloneDX reconnu |
 | Grype | 0.124.0 | Scanner le SBOM | Peut bloquer seulement les failles corrigeables |
-| Cosign | 3.1.7 | Signer et attester | Signature sans clé avec l'identité GitLab |
+| Cosign | 3.1.7 | Signer et attester | Signature sans clé avec l'identité du workflow GitHub Actions |
 | Kyverno | 1.20.0 | Contrôler l'admission | Règles écrites en YAML, sans développer de composant |
 | k3d | Figée au jalon J2 | Fournir le cluster local | Léger et gratuit |
 | FastAPI | 0.168.4 | API de démonstration | Peu de code, vraies dépendances à analyser |
@@ -141,8 +143,8 @@ La règle d'admission utilise le format `ImageValidatingPolicy`, car `ClusterPol
 ## 8. Contraintes, hypothèses et prérequis
 
 - **Contraintes :** aucun coût, un seul contributeur, uniquement des outils utilisables gratuitement.
-- **Hypothèse 1 :** le compte GitLab peut utiliser les runners partagés. Une vérification d'identité peut être demandée, et la durée d'exécution mensuelle est limitée.
-- **Hypothèse 2 :** le registre du projet est public et lisible par le cluster.
+- **Hypothèse 1 :** le dépôt GitHub est public, donc les runners hébergés par GitHub sont gratuits et sans limite mensuelle.
+- **Hypothèse 2 :** l'image GHCR du projet est publique et lisible par le cluster sans identifiant.
 - **Données :** aucune donnée personnelle ni réelle.
 
 | Prérequis | Minimum | Recommandé |
@@ -151,7 +153,7 @@ La règle d'admission utilise le format `ImageValidatingPolicy`, car `ClusterPol
 | Espace disque libre | 20 Go | 40 Go |
 | Système | Linux, ou Windows avec WSL 2 | Fedora ou Ubuntu |
 | Logiciels | Docker, k3d, kubectl, Helm, Cosign | Versions figées dans la documentation |
-| Comptes | GitHub et GitLab | Identique |
+| Comptes | GitHub | Identique |
 
 ## 9. Recette
 
@@ -210,6 +212,7 @@ Chaque test est rejoué par un script ou une procédure écrite. Sa preuve est c
 | Trop de blocages au scan | Moyenne | Moyen | Bloquer uniquement le critique corrigeable et encadrer les exceptions |
 | Service de signature ou registre indisponible | Faible | Moyen | Relancer le pipeline, sans jamais contourner la signature |
 | Retard dû aux examens ou aux entretiens | Moyenne | Moyen | Reporter EF-09, seule exigence souhaitable |
+| Kyverno mis à 0 réplique : il retire ses webhooks et le contrôle disparaît (constaté en recette RC-11) | Faible | Fort | Droits d'administration du namespace `kyverno` limités, surveillance du webhook, procédure dans `docs/exploitation.md` |
 
 ## 14. Conditions de validation
 
@@ -243,11 +246,12 @@ Toute modification du périmètre ou d'une exigence obligatoire donne lieu à un
 | Attestation | Document signé rattaché à une image, par exemple son SBOM |
 | Contrôle d'admission | Vérification faite par Kubernetes avant d'accepter une ressource |
 | Namespace | Espace logique qui sépare des ressources dans un cluster |
-| Runner | Machine qui exécute les tâches d'un pipeline GitLab |
+| Runner | Machine qui exécute les tâches d'un workflow GitHub Actions |
 
 ## Annexe B. Références
 
 - [Snyk : compromission de l'action GitHub de Trivy](https://snyk.io/articles/trivy-github-actions-supply-chain-compromise)
 - [NCSC Irlande : Cyber Resilience Act](https://ncsc.gov.ie/cra/)
 - [Kyverno : ImageValidatingPolicy](https://kyverno.io/docs/policy-types/image-validating-policy/)
-- [GitLab : exemples de signature avec Sigstore](https://docs.gitlab.com/ci/yaml/signing_examples/)
+- [GitHub : durcissement de la sécurité des GitHub Actions](https://docs.github.com/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions)
+- [Sigstore : signature sans clé de conteneurs](https://docs.sigstore.dev/cosign/signing/signing_with_containers/)
