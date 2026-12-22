@@ -11,7 +11,13 @@ name: livraison
 on:
   push:
   workflow_dispatch:
-  # Nouveau scan chaque lundi, sans signature : de nouvelles failles peuvent être publiées.
+    inputs:
+      rescan:
+        description: "Rescanner la dernière image livrée au lieu de construire"
+        type: boolean
+        default: false
+  # Chaque lundi, la dernière image livrée est rescannée : de nouvelles failles
+  # peuvent avoir été publiées depuis sa livraison (section 12, « Surveiller »).
   schedule:
     - cron: "0 6 * * 1"
 
@@ -51,6 +57,7 @@ jobs:
   build:
     name: Construction de l'image
     needs: tests
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.rescan)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -68,7 +75,13 @@ jobs:
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           echo "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          image_tag="$IMAGE_NAME:$GITHUB_SHA"
+          # Le tag du commit est réservé aux pushes : un lancement manuel ne doit jamais
+          # écraser le tag d'une image livrée par une reconstruction non signée.
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            image_tag="$IMAGE_NAME:$GITHUB_SHA"
+          else
+            image_tag="$IMAGE_NAME:run-$GITHUB_RUN_ID"
+          fi
           docker build --pull --provenance=false --sbom=false \
             --build-arg APP_COMMIT="$GITHUB_SHA" -t "$image_tag" .
           # GHCR renvoie parfois « unknown blob » de façon transitoire : on relance (section 13).
@@ -171,3 +184,50 @@ jobs:
           cosign verify-attestation "$IMAGE_REF" --type cyclonedx \
             --certificate-identity "$identity" --certificate-oidc-issuer "$issuer" > /dev/null
           echo "Image signée et attestée : \`$IMAGE_REF\`" >> "$GITHUB_STEP_SUMMARY"
+
+  rescan:
+    name: Nouveau scan de la dernière image livrée
+    needs: tests
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.rescan)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Installer Grype et Cosign (versions fixes, SHA-256 contrôlé)
+        run: |
+          BIN_DIR="$RUNNER_TEMP/bin" sh ci/install-tools.sh grype cosign
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Récupérer le SBOM attesté de la dernière image livrée
+        # Le SBOM n'est utilisé que si son attestation est vérifiée avec l'identité du pipeline.
+        run: |
+          outil() {
+            docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/w" -w /w \
+              -v "$RUNNER_TEMP/bin:/outils:ro" -e PATH=/outils:/usr/local/bin:/usr/bin:/bin \
+              -e SEALSHIP_CACHE=/w/.cache -e HOME=/w/.home "$PYTHON_IMAGE" python tools/find_component.py "$@"
+          }
+          image_ref="$(outil --latest)"
+          outil --export-sbom "$image_ref" > sbom.cdx.json
+          echo "Image rescannée : \`$image_ref\`" >> "$GITHUB_STEP_SUMMARY"
+      - name: Scanner le SBOM
+        run: grype "sbom:sbom.cdx.json" -o json=grype.json -o table
+      - name: Décider
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/w" -w /w "$PYTHON_IMAGE" \
+            python ci/vuln_gate.py gate --report grype.json \
+              --exceptions security/exceptions.toml --summary rapport-vulnerabilites.md
+      - name: Publier le rapport dans le résumé
+        if: always()
+        run: if [ -f rapport-vulnerabilites.md ]; then cat rapport-vulnerabilites.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: rescan
+          path: |
+            sbom.cdx.json
+            grype.json
+            rapport-vulnerabilites.md
+          retention-days: 30

@@ -8,6 +8,7 @@ Usage :
     python tools/find_component.py fastapi                 # toutes les versions de fastapi
     python tools/find_component.py starlette --version 1.11.2
     python tools/find_component.py --latest                # dernière image livrée sur main
+    python tools/find_component.py --export-sbom IMAGE@sha256:...  # SBOM vérifié, sur la sortie standard
     python tools/find_component.py pyyaml --sbom-dir sboms/   # hors ligne, SBOM locaux
 
 Les SBOM vérifiés sont mis en cache par digest (~/.cache/sealship/sboms) : un digest
@@ -221,6 +222,19 @@ def derniere_livree(image: str, branche: str = "main") -> str:
     raise SystemExit(f"Aucune image livrée parmi les {len(commits)} derniers commits de {branche}.")
 
 
+def exporter_sbom(reference: str) -> int:
+    image, sep, digest = reference.partition("@")
+    if not sep or not digest.startswith("sha256:"):
+        print(f"Référence par digest attendue (image@sha256:...), reçu : {reference}", file=sys.stderr)
+        return 2
+    sbom = sbom_verifie(image, digest)
+    if sbom is None:
+        print(f"Aucun SBOM attesté par le pipeline pour {reference} : image non livrée.", file=sys.stderr)
+        return 1
+    print(json.dumps(sbom))
+    return 0
+
+
 # --- Interface --------------------------------------------------------------
 
 def main(argv: list[str] | None = None) -> int:
@@ -231,11 +245,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--sbom-dir", type=Path, help="chercher dans des SBOM locaux, sans registre")
     parser.add_argument("--json", action="store_true", help="sortie JSON")
     parser.add_argument("--latest", action="store_true", help="afficher la dernière image livrée sur main")
+    parser.add_argument("--export-sbom", metavar="IMAGE@DIGEST",
+                        help="écrire le SBOM attesté par le pipeline (vérifié) sur la sortie standard")
     args = parser.parse_args(argv)
 
     if args.latest:
         print(derniere_livree(args.image))
         return 0
+    if args.export_sbom:
+        return exporter_sbom(args.export_sbom)
     if not args.composant:
         parser.error("indiquer un composant, ou --latest")
 

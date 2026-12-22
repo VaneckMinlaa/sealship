@@ -60,3 +60,18 @@ def test_cli_hors_ligne(tmp_path, capsys):
     assert resultat == [{"digest": "sha256-aaa", "tags": [], "composant": "openssl", "version": "3.5.4", "purl": ""}]
     assert fc.main(["absent", "--sbom-dir", str(tmp_path), "--json"]) == 0
     assert json.loads(capsys.readouterr().out) == []
+
+
+def test_export_sbom_verifie(monkeypatch, capsys):
+    appels = []
+
+    def faux_sbom_verifie(image, digest):
+        appels.append((image, digest))
+        return SBOM if digest == "sha256:" + "a" * 64 else None
+
+    monkeypatch.setattr(fc, "sbom_verifie", faux_sbom_verifie)
+    assert fc.main(["--export-sbom", "ghcr.io/x/y@sha256:" + "a" * 64]) == 0
+    assert json.loads(capsys.readouterr().out) == SBOM
+    assert appels == [("ghcr.io/x/y", "sha256:" + "a" * 64)]
+    assert fc.main(["--export-sbom", "ghcr.io/x/y@sha256:" + "b" * 64]) == 1
+    assert fc.main(["--export-sbom", "ghcr.io/x/y:latest"]) == 2
