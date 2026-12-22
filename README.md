@@ -2,9 +2,9 @@
 
 **Seules les images testées, scannées et signées ont le droit d'être déployées.**
 
-En mars 2026, des attaquants ont piégé [75 des 76 tags de l'action GitHub officielle de Trivy](https://snyk.io/articles/trivy-github-actions-supply-chain-compromise) pour voler des secrets. Un outil de confiance peut donc devenir une porte d'entrée. sealship construit une chaîne de livraison où chaque image porte la preuve de son origine et la liste de ses composants (SBOM), et où le cluster Kubernetes refusera tout le reste.
+En mars 2026, des attaquants ont piégé [75 des 76 tags de l'action GitHub officielle de Trivy](https://snyk.io/articles/trivy-github-actions-supply-chain-compromise) pour voler des secrets. Un outil de confiance peut donc devenir une porte d'entrée. sealship construit une chaîne de livraison où chaque image porte la preuve de son origine et la liste de ses composants (SBOM), et où le cluster Kubernetes refuse tout le reste.
 
-> **État : en construction.** Le pipeline tourne sur GitHub Actions. Le blocage par Kyverno est l'étape suivante.
+> **État :** la chaîne tourne sur GitHub Actions et Kyverno bloque déjà les images non signées ou signées par une autre identité. Quatre attaques sur cinq sont prouvées. Les tests qui ont besoin d'une image signée sur `main` restent à rejouer : voir [docs/recette.md](docs/recette.md).
 
 Le besoin, les exigences et les critères de réussite sont dans le [cahier des charges](docs/cahier-des-charges.md).
 
@@ -12,81 +12,98 @@ Le besoin, les exigences et les critères de réussite sont dans le [cahier des 
 
 ```mermaid
 flowchart LR
-    dev[git push] --> test[Tests]
-    test --> build[Build de l'image]
+    dev[git push] --> test[Tests et contrôle du dépôt]
+    test --> build[Build, image par digest]
     build --> scan[SBOM Syft<br/>+ scan Grype]
-    scan -->|faille critique corrigeable| stop[Pipeline arrêté]
-    scan -->|conforme| sign[Signature Cosign]
-    sign --> registry[(Registre GHCR)]
-    registry --> kyverno{Kyverno<br/>signature valide ?}
-    kyverno -->|oui| k8s[Déploiement]
-    kyverno -->|non| refus[Refus]
-    style kyverno stroke-dasharray: 5 5
-    style k8s stroke-dasharray: 5 5
-    style refus stroke-dasharray: 5 5
+    scan -->|faille critique corrigeable<br/>sans exception valide| stop[Pipeline arrêté]
+    scan -->|conforme| sign[Signature et attestation<br/>Cosign sans clé, main seulement]
+    sign --> registry[(GHCR)]
+    registry --> kyverno{Kyverno<br/>signature et SBOM<br/>du pipeline ?}
+    kyverno -->|oui| k8s[Pod créé]
+    kyverno -->|non, ou Kyverno arrêté| refus[Pod refusé]
 ```
-
-En pointillés : ce qui reste à construire.
 
 ## Choix techniques
 
 | Choix | Raison |
 | --- | --- |
-| Signature sans clé (*keyless*) | Aucune clé privée à stocker ni à se faire voler |
-| Image désignée par son digest | Un tag peut être déplacé vers une autre image, pas un digest |
-| Outils en version fixe, avec contrôle SHA-256 | Un outil de sécurité peut lui aussi être compromis |
+| Signature sans clé (*keyless*), identité OIDC du workflow | Aucune clé privée à stocker ni à se faire voler |
+| Image désignée par son digest, de bout en bout | Un tag peut être déplacé vers une autre image, pas un digest |
+| Actions GitHub épinglées par SHA de commit | La parade directe à l'attaque Trivy : un tag d'action peut être réécrit |
+| Outils et chart Kyverno en version fixe, contrôle SHA-256 | Un outil de sécurité peut lui aussi être compromis |
 | Dépendances Python verrouillées par hash | `pip` refuse un paquet modifié |
-| Signature seulement sur la branche principale | Une branche de travail ne peut pas produire d'image déployable |
+| Blocage des seules failles critiques **corrigeables** | Bloquer ce qu'on peut corriger, signaler le reste sans paralyser la livraison |
+| Exceptions versionnées, limitées à 30 jours, revues par un mainteneur | Une exception est une dette datée, pas un contournement |
+| Signature seulement sur `main` | Une branche de travail ne peut pas produire d'image déployable |
+| `ImageValidatingPolicy` avec `failurePolicy: Fail` | Si Kyverno tombe, les namespaces protégés refusent plutôt que d'accepter |
 
-## Attaques à bloquer
+## Attaques simulées
 
-| Attaque | Barrière prévue | État |
-| --- | --- | --- |
-| Image non signée | Kyverno | À faire |
-| Image signée par une autre identité | Kyverno | À faire |
-| Tag déplacé vers une image modifiée | Vérification du digest signé | À faire |
-| Dépendance avec une faille critique corrigée | Scan Grype | Écrit, à tester |
-| Dépendance modifiée | Verrouillage par hash | Écrit, à tester |
+| Attaque | Barrière | Test | État |
+| --- | --- | --- | --- |
+| 1. Dépendance avec une faille critique corrigée | Scan Grype et `ci/vuln_gate.py` | RC-03 | Bloquée, [preuve](docs/preuves/RC-03.md) |
+| 2. Image non signée | Kyverno | RC-05 | Refusée par Kyverno, [preuve](docs/preuves/RC-05.md) |
+| 3. Image signée par une autre identité | Kyverno, identité exacte du workflow | RC-06 | Refusée par Kyverno, [preuve](docs/preuves/RC-06.md) |
+| 4. Tag déplacé vers une image modifiée | Kyverno vérifie le digest signé | RC-07 | Script prêt, après la première livraison |
+| 5. Hash d'une dépendance modifié | `pip --require-hashes` | RC-08 | Bloquée, [preuve](docs/preuves/RC-08.md) |
+
+## Démarrage rapide
+
+Sous Linux ou WSL 2, avec Docker :
+
+```bash
+git clone https://github.com/VaneckMinlaa/sealship.git && cd sealship
+BIN_DIR=~/.local/bin sh ci/install-tools.sh k3d helm kubectl cosign
+sh scripts/cluster-up.sh                         # cluster k3d + Kyverno + règle
+sh scripts/deployer.sh                           # dernière image livrée
+sh recette/rc-05-attaque2-image-non-signee.sh    # refusée, avec sa raison
+```
+
+Le guide complet est dans [docs/installation.md](docs/installation.md).
+
+Pour retrouver les versions livrées qui contiennent un composant (CU-05) :
+
+```bash
+python3 tools/find_component.py starlette
+python3 tools/find_component.py openssl --version 3.5.4
+```
 
 ## Organisation du dépôt
 
 ```text
-app/               API de démonstration (FastAPI)
-tests/             Tests de l'API
-ci/                Installation contrôlée des outils
-docs/              Cahier des charges
-Dockerfile         Image multi-stage, sans droits root
-.github/workflows/ Pipeline : tests, build, scan, signature
-security/          Exceptions de sécurité versionnées
+app/                      API de démonstration (FastAPI)
+tests/                    Tests de l'API et des outils de la chaîne
+.github/workflows/        Pipeline : tests, build, SBOM, scan, signature
+ci/                       Installation contrôlée des outils, décision du scan, contrôle du dépôt
+security/exceptions.toml  Exceptions de sécurité versionnées
+cluster/                  Cluster k3d, valeurs Kyverno, namespaces, règle d'admission
+deploy/                   Manifeste de l'API de démonstration
+scripts/                  Créer, déployer, détruire
+tools/                    Recherche d'un composant dans les versions livrées
+recette/                  Tests de recette et attaques simulées
+docs/                     Cahier des charges, installation, exploitation, recette, preuves
 ```
 
-## Lancer l'application
-
-```bash
-docker build -t sealship .
-docker run --rm -p 8000:8000 sealship
-curl http://localhost:8000/health
-```
-
-## Lancer les tests
+## Développer
 
 Avec Python 3.13 :
 
 ```bash
-python -m venv .venv && source .venv/bin/activate
+python -m venv .venv && . .venv/bin/activate
 pip install --require-hashes -r requirements-dev.txt
 python -m pytest
+python ci/check_repo.py
 ```
+
+L'exploitation (mettre à jour un outil, traiter une alerte, accorder une exception) est décrite dans [docs/exploitation.md](docs/exploitation.md).
 
 ## Feuille de route
 
-- [x] Application de démonstration et tests
-- [x] Pipeline GitHub Actions : tests, build, SBOM, scan, signature
-- [x] Images de base et actions épinglées par digest ou SHA
-- [x] Exceptions de sécurité encadrées
-- [ ] Cluster k3d et règle Kyverno `ImageValidatingPolicy`
-- [ ] Cinq attaques simulées
-- [ ] Mesures : attaques bloquées, durée du pipeline, temps pour retrouver une dépendance
+- [x] J1 : pipeline complet réussi, images de base par digest
+- [x] J2 : cluster k3d, règle Kyverno `ImageValidatingPolicy`
+- [x] J3 : exceptions, recherche de composant, cinq attaques et mesures écrites
+- [ ] Première livraison signée sur `main`, puis recette complète sur le cluster
+- [ ] J4 : RC-13 par un relecteur, vidéo de moins de deux minutes
 
 ## Auteur
 

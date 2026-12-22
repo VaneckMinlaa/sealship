@@ -23,7 +23,7 @@
 | --- | --- | --- |
 | 1.0 | 22 décembre 2026 | Première rédaction |
 | 2.0 | 22 décembre 2026 | Version formelle : acteurs, architecture, contraintes, recette, exploitation et validation |
-| 2.1 | 22 décembre 2026 | Le projet est hébergé sur GitHub : GitHub Actions remplace GitLab CI, GHCR remplace le registre GitLab, la signature utilise l'identité OIDC de GitHub Actions. Ajout de l'épinglage des actions par SHA de commit (ENF-02) |
+| 2.1 | 22 décembre 2026 | Le projet est hébergé sur GitHub : GitHub Actions remplace GitLab CI, GHCR remplace le registre GitLab, la signature utilise l'identité OIDC de GitHub Actions. Ajout de l'épinglage des actions par SHA de commit (ENF-02) et d'un risque constaté en recette (section 13) |
 
 ### Conventions
 
@@ -212,6 +212,7 @@ Chaque test est rejoué par un script ou une procédure écrite. Sa preuve est c
 | Trop de blocages au scan | Moyenne | Moyen | Bloquer uniquement le critique corrigeable et encadrer les exceptions |
 | Service de signature ou registre indisponible | Faible | Moyen | Relancer le pipeline, sans jamais contourner la signature |
 | Retard dû aux examens ou aux entretiens | Moyenne | Moyen | Reporter EF-09, seule exigence souhaitable |
+| Kyverno mis à 0 réplique : il retire ses webhooks et le contrôle disparaît (constaté en recette RC-11) | Faible | Fort | Droits d'administration du namespace `kyverno` limités, surveillance du webhook, procédure dans `docs/exploitation.md` |
 
 ## 14. Conditions de validation
 
