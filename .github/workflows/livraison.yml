@@ -71,7 +71,12 @@ jobs:
           image_tag="$IMAGE_NAME:$GITHUB_SHA"
           docker build --pull --provenance=false --sbom=false \
             --build-arg APP_COMMIT="$GITHUB_SHA" -t "$image_tag" .
-          docker push "$image_tag"
+          # GHCR renvoie parfois « unknown blob » de façon transitoire : on relance (section 13).
+          for tentative in 1 2 3; do
+            docker push "$image_tag" && break
+            [ "$tentative" = 3 ] && exit 1
+            echo "Échec du push, nouvelle tentative dans 10 s" >&2; sleep 10
+          done
           # La suite n'utilise que le digest : un tag peut être déplacé, pas une empreinte (EF-02).
           image_ref="$(docker inspect --format '{{index .RepoDigests 0}}' "$image_tag")"
           case "$image_ref" in
