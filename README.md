@@ -2,9 +2,11 @@
 
 **Seules les images testées, scannées et signées ont le droit d'être déployées.**
 
-Les attaques récentes contre les pipelines montrent qu'un tag ou un outil de confiance peut être piégé. sealship construit une chaîne de livraison où chaque image porte la preuve de son origine et la liste de ses composants (SBOM), et où le cluster Kubernetes refusera tout le reste.
+En mars 2026, des attaquants ont piégé [75 des 76 tags de l'action GitHub officielle de Trivy](https://snyk.io/articles/trivy-github-actions-supply-chain-compromise) pour voler des secrets. Un outil de confiance peut donc devenir une porte d'entrée. sealship construit une chaîne de livraison où chaque image porte la preuve de son origine et la liste de ses composants (SBOM), et où le cluster Kubernetes refusera tout le reste.
 
 > **État : en construction.** Le pipeline est écrit, mais n'a pas encore tourné sur GitLab. Le blocage par Kyverno est l'étape suivante.
+
+Le besoin, les exigences et les critères de réussite sont dans le [cahier des charges](docs/cahier-des-charges.md).
 
 ## Architecture
 
@@ -36,6 +38,27 @@ En pointillés : ce qui reste à construire.
 | Dépendances Python verrouillées par hash | `pip` refuse un paquet modifié |
 | Signature seulement sur la branche principale | Une branche de travail ne peut pas produire d'image déployable |
 
+## Attaques à bloquer
+
+| Attaque | Barrière prévue | État |
+| --- | --- | --- |
+| Image non signée | Kyverno | À faire |
+| Image signée par une autre identité | Kyverno | À faire |
+| Tag déplacé vers une image modifiée | Vérification du digest signé | À faire |
+| Dépendance avec une faille critique corrigée | Scan Grype | Écrit, à tester |
+| Dépendance modifiée | Verrouillage par hash | Écrit, à tester |
+
+## Organisation du dépôt
+
+```text
+app/               API de démonstration (FastAPI)
+tests/             Tests de l'API
+ci/                Installation contrôlée des outils
+docs/              Cahier des charges
+Dockerfile         Image multi-stage, sans droits root
+.gitlab-ci.yml     Pipeline : tests, build, scan, signature
+```
+
 ## Lancer l'application
 
 ```bash
@@ -61,5 +84,9 @@ python -m pytest
 - [ ] Premier pipeline réussi sur GitLab
 - [ ] Images de base épinglées par digest
 - [ ] Cluster k3d et règle Kyverno `ImageValidatingPolicy`
-- [ ] Attaques simulées : image non signée, tag déplacé, dépendance vulnérable
+- [ ] Cinq attaques simulées
 - [ ] Mesures : attaques bloquées, durée du pipeline, temps pour retrouver une dépendance
+
+## Auteur
+
+Vaneck Minla'a Dongmo Mintidem, étudiant ingénieur à l'Université de Technologie de Troyes, orienté DevOps et Cloud.
