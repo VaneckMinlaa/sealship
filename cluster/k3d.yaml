@@ -1,0 +1,17 @@
+# Cluster local de démonstration (k3d 5.9.0, k3s 1.35.12), image figée par digest (ENF-04).
+apiVersion: k3d.io/v1alpha5
+kind: Simple
+metadata:
+  name: sealship
+servers: 1
+agents: 0
+image: rancher/k3s:v1.35.12-k3s1@sha256:e3b28e9af06f7e25ca4a056d340ef52ca43d47f85b68455b723d72ef4e96a49a
+options:
+  k3s:
+    extraArgs:
+      # Inutile pour la démonstration : moins de pods, démarrage plus rapide.
+      - arg: --disable=traefik
+        nodeFilters: ["server:*"]
+  kubeconfig:
+    updateDefaultKubeconfig: true
+    switchCurrentContext: true

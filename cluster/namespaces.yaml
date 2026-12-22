@@ -1,0 +1,49 @@
+# Namespaces protégés : la règle sealship-images-signees s'y applique
+# grâce au label sealship.io/protege=true.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: sealship
+  labels:
+    sealship.io/protege: "true"
+    # Défense en profondeur : Kubernetes impose aussi le profil « restricted ».
+    pod-security.kubernetes.io/enforce: restricted
+---
+# Namespace des attaques simulées (acteur « attaquant simulé »).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: attaque
+  labels:
+    sealship.io/protege: "true"
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: attaquant
+  namespace: attaque
+---
+# L'attaquant simulé peut seulement créer des pods dans son namespace (section 3).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: creer-des-pods
+  namespace: attaque
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [create, get, list, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: attaquant-creer-des-pods
+  namespace: attaque
+subjects:
+  - kind: ServiceAccount
+    name: attaquant
+    namespace: attaque
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: creer-des-pods
