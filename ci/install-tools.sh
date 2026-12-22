@@ -1,6 +1,8 @@
 #!/bin/sh
 # Installe les outils demandés dans une version fixe, après contrôle du SHA-256.
-# Usage : sh ci/install-tools.sh syft grype cosign
+# Usage : BIN_DIR=/chemin sh ci/install-tools.sh syft grype cosign
+# Mettre à jour un outil : changer sa version ET son SHA-256 ensemble (ENF-02),
+# en reprenant la somme publiée dans le fichier checksums de la version.
 set -eu
 
 SYFT_VERSION=1.58.0
@@ -11,6 +13,7 @@ COSIGN_VERSION=3.1.7
 COSIGN_SHA256=51c91de4d1a42872db0067b48518175e8cb08f6c1d53c21bdc8cb1c552f53afe
 
 BIN_DIR="${BIN_DIR:-/usr/local/bin}"
+mkdir -p "$BIN_DIR"
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 

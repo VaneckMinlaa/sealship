@@ -3,3 +3,6 @@ __pycache__/
 .pytest_cache/
 *.cdx.json
 build.env
+grype.json
+rapport-vulnerabilites.md
+report.xml

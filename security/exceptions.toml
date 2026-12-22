@@ -1,0 +1,19 @@
+# Exceptions de sécurité (EF-05, cas d'utilisation CU-04).
+#
+# Une exception laisse passer UNE faille critique corrigeable, le temps de la traiter.
+# Elle n'est valable que si :
+#   - elle donne une justification et un approbateur listé dans « mainteneurs » ;
+#   - sa durée (expire_le - accordee_le) est de 30 jours au plus ;
+#   - elle n'est pas expirée : une exception expirée bloque le pipeline.
+# Toute modification de ce fichier exige la revue d'un mainteneur (.github/CODEOWNERS).
+#
+# Modèle :
+# [[exception]]
+# id = "CVE-AAAA-NNNNN"         # identifiant CVE ou GHSA signalé par Grype
+# paquet = "nom-du-paquet"      # facultatif : limite l'exception à ce paquet
+# justification = "Pourquoi la faille n'est pas exploitable ici, et le plan de correction"
+# approbateur = "VaneckMinlaa"
+# accordee_le = 2026-12-22
+# expire_le = 2027-01-21
+
+mainteneurs = ["VaneckMinlaa"]

@@ -4,7 +4,7 @@
 
 En mars 2026, des attaquants ont piégé [75 des 76 tags de l'action GitHub officielle de Trivy](https://snyk.io/articles/trivy-github-actions-supply-chain-compromise) pour voler des secrets. Un outil de confiance peut donc devenir une porte d'entrée. sealship construit une chaîne de livraison où chaque image porte la preuve de son origine et la liste de ses composants (SBOM), et où le cluster Kubernetes refusera tout le reste.
 
-> **État : en construction.** Le pipeline est écrit, mais n'a pas encore tourné sur GitLab. Le blocage par Kyverno est l'étape suivante.
+> **État : en construction.** Le pipeline tourne sur GitHub Actions. Le blocage par Kyverno est l'étape suivante.
 
 Le besoin, les exigences et les critères de réussite sont dans le [cahier des charges](docs/cahier-des-charges.md).
 
@@ -17,7 +17,7 @@ flowchart LR
     build --> scan[SBOM Syft<br/>+ scan Grype]
     scan -->|faille critique corrigeable| stop[Pipeline arrêté]
     scan -->|conforme| sign[Signature Cosign]
-    sign --> registry[(Registre GitLab)]
+    sign --> registry[(Registre GHCR)]
     registry --> kyverno{Kyverno<br/>signature valide ?}
     kyverno -->|oui| k8s[Déploiement]
     kyverno -->|non| refus[Refus]
@@ -56,7 +56,8 @@ tests/             Tests de l'API
 ci/                Installation contrôlée des outils
 docs/              Cahier des charges
 Dockerfile         Image multi-stage, sans droits root
-.gitlab-ci.yml     Pipeline : tests, build, scan, signature
+.github/workflows/ Pipeline : tests, build, scan, signature
+security/          Exceptions de sécurité versionnées
 ```
 
 ## Lancer l'application
@@ -80,9 +81,9 @@ python -m pytest
 ## Feuille de route
 
 - [x] Application de démonstration et tests
-- [x] Pipeline GitLab CI écrit : tests, build, SBOM, scan, signature
-- [ ] Premier pipeline réussi sur GitLab
-- [ ] Images de base épinglées par digest
+- [x] Pipeline GitHub Actions : tests, build, SBOM, scan, signature
+- [x] Images de base et actions épinglées par digest ou SHA
+- [x] Exceptions de sécurité encadrées
 - [ ] Cluster k3d et règle Kyverno `ImageValidatingPolicy`
 - [ ] Cinq attaques simulées
 - [ ] Mesures : attaques bloquées, durée du pipeline, temps pour retrouver une dépendance

@@ -1,0 +1,168 @@
+# Chaîne de livraison sealship.
+# Une image n'est signée que si elle a passé les tests et le scan : la signature
+# sert de laissez-passer pour le cluster (Kyverno vérifie l'identité de ce fichier).
+#
+# Règles de sécurité appliquées ici :
+# - actions tierces épinglées par SHA de commit, conteneurs par digest (ENF-02, ENF-04) ;
+# - permissions minimales par job, jeton GitHub éphémère, aucun secret stocké (ENF-01) ;
+# - signature uniquement sur un push vers main (ENF-06).
+name: livraison
+
+on:
+  push:
+  workflow_dispatch:
+  # Nouveau scan chaque lundi, sans signature : de nouvelles failles peuvent être publiées.
+  schedule:
+    - cron: "0 6 * * 1"
+
+permissions: {}
+
+env:
+  IMAGE_NAME: ghcr.io/vaneckminlaa/sealship
+  PYTHON_IMAGE: python:3.13.18-slim@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534
+
+jobs:
+  tests:
+    name: Tests et conformité
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    container:
+      image: python:3.13.18-slim@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Installer les dépendances (vérifiées par hash)
+        run: pip install --no-cache-dir --require-hashes -r requirements-dev.txt
+      - name: Tests
+        run: python -m pytest --junitxml=report.xml
+      - name: Contrôle du dépôt (secrets, versions, digests, utilisateur)
+        run: python ci/check_repo.py
+      - name: Contrôle des exceptions de sécurité
+        run: python ci/vuln_gate.py check-exceptions --exceptions security/exceptions.toml
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: rapport-tests
+          path: report.xml
+
+  build:
+    name: Construction de l'image
+    needs: tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image_ref: ${{ steps.push.outputs.image_ref }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Construire et publier
+        id: push
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          image_tag="$IMAGE_NAME:$GITHUB_SHA"
+          docker build --pull --provenance=false --sbom=false \
+            --build-arg APP_COMMIT="$GITHUB_SHA" -t "$image_tag" .
+          docker push "$image_tag"
+          # La suite n'utilise que le digest : un tag peut être déplacé, pas une empreinte (EF-02).
+          image_ref="$(docker inspect --format '{{index .RepoDigests 0}}' "$image_tag")"
+          case "$image_ref" in
+            "$IMAGE_NAME"@sha256:*) ;;
+            *) echo "Digest inattendu : $image_ref" >&2; exit 1 ;;
+          esac
+          echo "image_ref=$image_ref" >> "$GITHUB_OUTPUT"
+          echo "Image publiée : \`$image_ref\`" >> "$GITHUB_STEP_SUMMARY"
+
+  scan:
+    name: SBOM et scan des vulnérabilités
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+    env:
+      IMAGE_REF: ${{ needs.build.outputs.image_ref }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Installer Syft et Grype (versions fixes, SHA-256 contrôlé)
+        run: |
+          BIN_DIR="$RUNNER_TEMP/bin" sh ci/install-tools.sh syft grype
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Produire le SBOM CycloneDX
+        env:
+          SYFT_REGISTRY_AUTH_AUTHORITY: ghcr.io
+          SYFT_REGISTRY_AUTH_USERNAME: ${{ github.actor }}
+          SYFT_REGISTRY_AUTH_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        run: syft "registry:$IMAGE_REF" -o cyclonedx-json=sbom.cdx.json
+      - name: Scanner le SBOM
+        # Rapport complet, sans arrêt : la décision est prise à l'étape suivante.
+        run: grype "sbom:sbom.cdx.json" -o json=grype.json -o table
+      - name: Décider (faille critique corrigeable = arrêt, exceptions encadrées)
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/w" -w /w "$PYTHON_IMAGE" \
+            python ci/vuln_gate.py gate --report grype.json \
+              --exceptions security/exceptions.toml --summary rapport-vulnerabilites.md
+      - name: Publier le rapport dans le résumé
+        if: always()
+        run: if [ -f rapport-vulnerabilites.md ]; then cat rapport-vulnerabilites.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: sbom-et-scan
+          path: |
+            sbom.cdx.json
+            grype.json
+            rapport-vulnerabilites.md
+          retention-days: 30
+
+  sign:
+    name: Signature et attestation
+    needs: [build, scan]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+      # Jeton OIDC : l'identité du workflow remplace une clé privée à stocker (EF-06).
+      id-token: write
+    env:
+      IMAGE_REF: ${{ needs.build.outputs.image_ref }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sbom-et-scan
+      - name: Installer Cosign (version fixe, SHA-256 contrôlé)
+        run: |
+          BIN_DIR="$RUNNER_TEMP/bin" sh ci/install-tools.sh cosign
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Signer l'image et attester le SBOM
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$REGISTRY_TOKEN" | cosign login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          cosign sign --yes "$IMAGE_REF"
+          cosign attest --yes --type cyclonedx --predicate sbom.cdx.json "$IMAGE_REF"
+      - name: Vérifier avec l'identité exacte du pipeline
+        run: |
+          identity="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/.github/workflows/livraison.yml@refs/heads/main"
+          issuer="https://token.actions.githubusercontent.com"
+          cosign verify "$IMAGE_REF" \
+            --certificate-identity "$identity" --certificate-oidc-issuer "$issuer" > /dev/null
+          cosign verify-attestation "$IMAGE_REF" --type cyclonedx \
+            --certificate-identity "$identity" --certificate-oidc-issuer "$issuer" > /dev/null
+          echo "Image signée et attestée : \`$IMAGE_REF\`" >> "$GITHUB_STEP_SUMMARY"

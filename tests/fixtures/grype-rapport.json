@@ -1,0 +1,29 @@
+{
+  "matches": [
+    {
+      "vulnerability": {
+        "id": "GHSA-8q59-q68h-6hv4",
+        "severity": "Critical",
+        "fix": {"versions": ["5.4"], "state": "fixed"}
+      },
+      "relatedVulnerabilities": [{"id": "CVE-2020-14343", "severity": "Critical"}],
+      "artifact": {"name": "PyYAML", "version": "5.3.1", "type": "python"}
+    },
+    {
+      "vulnerability": {
+        "id": "CVE-2025-0001",
+        "severity": "Critical",
+        "fix": {"versions": [], "state": "not-fixed"}
+      },
+      "artifact": {"name": "libexemple", "version": "1.0", "type": "deb"}
+    },
+    {
+      "vulnerability": {
+        "id": "CVE-2025-0002",
+        "severity": "High",
+        "fix": {"versions": ["2.0"], "state": "fixed"}
+      },
+      "artifact": {"name": "autre", "version": "1.9", "type": "python"}
+    }
+  ]
+}
