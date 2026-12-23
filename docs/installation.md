@@ -30,9 +30,9 @@ Le script télécharge chaque outil dans la version prévue et refuse le fichier
 
 ```bash
 mkdir -p ~/.local/bin
-BIN_DIR=~/.local/bin sh ci/install-tools.sh k3d helm kubectl cosign
+BIN_DIR=~/.local/bin sh ci/install-tools.sh k3d helm kubectl cosign oras
 export PATH="$HOME/.local/bin:$PATH"     # à ajouter aussi à ~/.bashrc
-k3d version && helm version --short && kubectl version --client && cosign version
+k3d version && helm version --short && kubectl version --client && cosign version && oras version
 ```
 
 | Outil | Version | Rôle |
@@ -41,6 +41,7 @@ k3d version && helm version --short && kubectl version --client && cosign versio
 | Helm | 4.3.3 | Installation de Kyverno |
 | kubectl | 1.35.12 | Pilotage du cluster |
 | Cosign | 3.1.7 | Vérification des signatures et attestations |
+| ORAS | 1.5.0 | Copie d'une image avec sa signature (recette RC-07) |
 | Kyverno | 1.20.0 (chart 3.10.0) | Contrôle d'admission, installé par le script de l'étape 4 |
 
 ## 4. Créer le cluster et installer la règle
@@ -81,6 +82,7 @@ Chaque script écrit sa preuve dans `docs/preuves/`. Le tableau complet est dans
 ```bash
 sh recette/rc-05-attaque2-image-non-signee.sh    # image non signée : refusée
 sh recette/rc-06-attaque3-autre-identite.sh      # signée par une autre identité : refusée
+sh recette/rc-07-attaque4-tag-deplace.sh         # tag déplacé vers une image modifiée : refusée
 sh recette/rc-08-attaque5-hash-modifie.sh        # hash de dépendance modifié : refusé par pip
 sh recette/rc-09-recherche-composant.sh          # composant présent, puis absent
 sh recette/rc-10-controle-depot.sh               # secrets, versions, digests, utilisateur
@@ -88,12 +90,12 @@ sh recette/rc-11-kyverno-arrete.sh               # Kyverno arrêté : refus dans
 sh recette/indicateur-faux-refus.sh              # dix images conformes : aucun refus
 ```
 
-Les attaques 2 et 3 publient une image de test sur `ttl.sh`, un registre public et anonyme qui efface les images après une heure.
+Les attaques 2, 3 et 4 publient des images de test sur `ttl.sh`, un registre public et anonyme qui efface les images après une heure (24 h pour l'attaque 4).
 
 Ces recettes demandent des droits sur le dépôt GitHub et ne sont donc pas faites pour une personne extérieure :
 
 - RC-01, RC-02 et RC-03 poussent des branches temporaires (outil `gh` connecté au compte du mainteneur) ;
-- RC-07 déplace un tag dans GHCR : `docker login ghcr.io` avec un jeton qui a le droit `write:packages`.
+- RC-07 peut aussi être joué sur GHCR même, au lieu de ttl.sh : `docker login ghcr.io` avec un jeton qui a le droit `write:packages`, puis `DEPOT_ATTAQUE=ghcr.io/vaneckminlaa/sealship`.
 
 ## 7. Tout supprimer
 

@@ -12,7 +12,7 @@ Chaque test de la section 9 du cahier des charges est rejoué par un script, qui
 | RC-04 | EF-05 | Exception valide, puis expirée | `rc-04-exceptions.sh` | Poste local | Réussi | [RC-04](preuves/RC-04.md) |
 | RC-05 | EF-08 | Attaque 2 : image non signée | `rc-05-attaque2-image-non-signee.sh` | Cluster k3d | Réussi | [RC-05](preuves/RC-05.md) |
 | RC-06 | EF-08 | Attaque 3 : image signée par une autre identité | `rc-06-attaque3-autre-identite.sh` | Cluster k3d | Réussi | [RC-06](preuves/RC-06.md) |
-| RC-07 | EF-02, EF-08 | Attaque 4 : tag déplacé vers une image modifiée | `rc-07-attaque4-tag-deplace.sh` | Cluster k3d et GHCR | Script prêt ; demande un jeton GitHub avec le droit `write:packages` | — |
+| RC-07 | EF-02, EF-08 | Attaque 4 : tag déplacé vers une image modifiée | `rc-07-attaque4-tag-deplace.sh` | Cluster k3d, ttl.sh (ou GHCR) | Réussi | [RC-07](preuves/RC-07.md) |
 | RC-08 | ENF-03 | Attaque 5 : hash de dépendance modifié | `rc-08-attaque5-hash-modifie.sh` | Poste local | Réussi | [RC-08](preuves/RC-08.md) |
 | RC-09 | EF-09 | Composant présent, puis absent | `rc-09-recherche-composant.sh` | Poste local et GHCR | Réussi | [RC-09](preuves/RC-09.md) |
 | RC-10 | ENF-01, ENF-02, ENF-04, ENF-05 | Dépôt, versions, digests, utilisateur | `rc-10-controle-depot.sh` | Poste local ; la partie dépôt tourne aussi à chaque push | Réussi, sur la dernière image livrée | [RC-10](preuves/RC-10.md) |
@@ -26,7 +26,7 @@ Les scripts se lancent depuis la racine du dépôt, sous Linux ou WSL : `sh rece
 
 | Indicateur | Cible | Mesure | Valeur | Source |
 | --- | --- | --- | --- | --- |
-| Attaques bloquées | 5 sur 5 | RC-03, RC-05 à RC-08 | 4 sur 5 prouvées (RC-03, RC-05, RC-06, RC-08) ; RC-07 attend un jeton avec le droit `write:packages` | Preuves ci-dessus |
+| Attaques bloquées | 5 sur 5 | RC-03, RC-05 à RC-08 | **5 sur 5** (RC-03, RC-05, RC-06, RC-07, RC-08) | Preuves ci-dessus |
 | Images légitimes refusées par erreur | 0 | `indicateur-faux-refus.sh` (dix déploiements) | 0 sur 10 | [IND-faux-refus](preuves/IND-faux-refus.md) |
 | Durée du pipeline | Moins de 10 minutes | Médiane de cinq runs complets (RC-12) | 2,8 min pour le seul pipeline complet mesuré sur main (médiane de cinq à compléter) ; environ 2,5 min sur les runs de branche | [RC-12](preuves/RC-12.md) |
 | Recherche d'un composant | Moins de 1 minute | RC-09 | 9 s à froid, 5 s avec cache | [RC-09](preuves/RC-09.md) |
@@ -36,6 +36,8 @@ Les scripts se lancent depuis la racine du dépôt, sous Linux ou WSL : `sh rece
 **RC-11 : interprétation de « arrêter Kyverno ».** Le premier passage mettait le déploiement de Kyverno à 0 réplique. Le pod a alors été **accepté** : Kyverno 1.20 interprète `replicas: 0` comme une désinstallation et retire ses webhooks en s'arrêtant. Le test simule donc désormais une vraie panne : Kyverno reste déployé, mais son Service ne désigne plus aucun pod. Dans ce cas, le pod est bien refusé, ce qui satisfait ENF-07. Le comportement à 0 réplique reste consigné dans la preuve. Il est inscrit comme risque au cahier des charges (section 13) et traité dans [exploitation.md](exploitation.md#risque-résiduel--kyverno-mis-à-0-réplique).
 
 **EF-09 : digest erroné, corrigé.** Pendant la préparation de la vidéo, la recherche de composant a affiché, pour la version livrée, le digest d'une image de branche. La fonction `versions_livrees` réutilisait une variable de boucle au lieu du digest de chaque version. Le défaut est corrigé et couvert par un test de régression. RC-09 vérifie désormais que le digest de la dernière image livrée figure dans les résultats. Les preuves RC-09 et IND-faux-refus ont été rejouées après la correction.
+
+**RC-07 : registre attaqué.** Le scénario demande d'écrire dans le registre. Faute de jeton avec le droit `write:packages`, il est joué sur un dépôt ttl.sh, qui reçoit une copie exacte de l'image livrée avec sa signature et son attestation (`oras cp -r`, digest inchangé). Le mécanisme testé ne dépend pas du registre : Kyverno vérifie la signature attachée au digest, pas l'emplacement de l'image. Le même script joue le scénario sur GHCR avec `DEPOT_ATTAQUE=ghcr.io/vaneckminlaa/sealship`.
 
 **Erreurs transitoires de l'environnement local.** Avec Docker Desktop sous Windows, le cluster a parfois échoué à résoudre un nom DNS ou dépassé le délai du webhook lors de la première vérification Sigstore. Kyverno a alors refusé le pod par prudence (`failurePolicy: Fail`). Les scripts relancent la tentative et consignent chaque essai dans la preuve (RC-06 : deux relances).
 
@@ -57,7 +59,7 @@ sh recette/rc-09-recherche-composant.sh
 sh scripts/cluster-up.sh
 sh recette/rc-05-attaque2-image-non-signee.sh
 sh recette/rc-06-attaque3-autre-identite.sh
-sh recette/rc-07-attaque4-tag-deplace.sh      # docker login ghcr.io requis
+sh recette/rc-07-attaque4-tag-deplace.sh
 sh recette/rc-11-kyverno-arrete.sh
 sh recette/indicateur-faux-refus.sh
 sh recette/rc-01-test-en-echec.sh             # gh connecté au compte du mainteneur

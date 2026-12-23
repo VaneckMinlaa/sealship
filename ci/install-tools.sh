@@ -1,7 +1,7 @@
 #!/bin/sh
 # Installe les outils demandés dans une version fixe, après contrôle du SHA-256.
 # Usage : BIN_DIR=/chemin sh ci/install-tools.sh syft grype cosign
-#         BIN_DIR="$HOME/.local/bin" sh ci/install-tools.sh k3d helm kubectl cosign   (poste local)
+#         BIN_DIR="$HOME/.local/bin" sh ci/install-tools.sh k3d helm kubectl cosign oras   (poste local)
 # Mettre à jour un outil : changer sa version ET son SHA-256 ensemble (ENF-02),
 # en reprenant la somme publiée dans le fichier checksums de la version.
 set -eu
@@ -19,6 +19,9 @@ HELM_VERSION=4.3.3
 HELM_SHA256=6cdf79e68da335e67f615c89c9ff090ff4733dbfef5ee8fd5f93ffbdd7460656
 KUBECTL_VERSION=1.35.12
 KUBECTL_SHA256=8f92535a14b567adbda5b48f8192105ad42f53027d9b5f9edb869451809917e6
+# ORAS : copie d'une image avec ses référents (signature, attestation), pour la recette RC-07.
+ORAS_VERSION=1.5.0
+ORAS_SHA256=a3f9600ede822fa0eacc1160cb27243c1253f62cf2ddada7bebe203c551e6bb6
 
 BIN_DIR="${BIN_DIR:-/usr/local/bin}"
 mkdir -p "$BIN_DIR"
@@ -58,6 +61,11 @@ for tool in "$@"; do
     kubectl)
       download "https://dl.k8s.io/release/v${KUBECTL_VERSION}/bin/linux/amd64/kubectl" "$KUBECTL_SHA256" "$TMP_DIR/kubectl"
       install -m 0755 "$TMP_DIR/kubectl" "$BIN_DIR/kubectl"
+      ;;
+    oras)
+      download "https://github.com/oras-project/oras/releases/download/v${ORAS_VERSION}/oras_${ORAS_VERSION}_linux_amd64.tar.gz" "$ORAS_SHA256" "$TMP_DIR/oras.tgz"
+      tar -xzf "$TMP_DIR/oras.tgz" -C "$TMP_DIR" oras
+      install -m 0755 "$TMP_DIR/oras" "$BIN_DIR/oras"
       ;;
     *)
       echo "Outil inconnu : $tool" >&2

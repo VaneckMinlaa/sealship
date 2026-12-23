@@ -4,7 +4,7 @@
 
 En mars 2026, des attaquants ont piégé [75 des 76 tags de l'action GitHub officielle de Trivy](https://snyk.io/articles/trivy-github-actions-supply-chain-compromise) pour voler des secrets. Un outil de confiance peut donc devenir une porte d'entrée. sealship construit une chaîne de livraison où chaque image porte la preuve de son origine et la liste de ses composants (SBOM), et où le cluster Kubernetes refuse tout le reste.
 
-> **État :** la première image a été livrée, signée et attestée sur `main`. Kyverno l'accepte et refuse les images non signées ou signées par une autre identité. Quatre attaques sur cinq sont prouvées ; la cinquième (tag déplacé) et la mesure sur cinq livraisons restent à faire : voir [docs/recette.md](docs/recette.md).
+> **État :** la première image a été livrée, signée et attestée sur `main`. Kyverno l'accepte et refuse les images non signées ou signées par une autre identité. Les cinq attaques simulées sont bloquées, chacune avec sa preuve : voir [docs/recette.md](docs/recette.md).
 
 Le besoin, les exigences et les critères de réussite sont dans le [cahier des charges](docs/cahier-des-charges.md).
 
@@ -44,7 +44,7 @@ flowchart LR
 | 1. Dépendance avec une faille critique corrigée | Scan Grype et `ci/vuln_gate.py` | RC-03 | Bloquée, [preuve](docs/preuves/RC-03.md) |
 | 2. Image non signée | Kyverno | RC-05 | Refusée par Kyverno, [preuve](docs/preuves/RC-05.md) |
 | 3. Image signée par une autre identité | Kyverno, identité exacte du workflow | RC-06 | Refusée par Kyverno, [preuve](docs/preuves/RC-06.md) |
-| 4. Tag déplacé vers une image modifiée | Kyverno vérifie le digest signé | RC-07 | Script prêt, après la première livraison |
+| 4. Tag déplacé vers une image modifiée | Kyverno vérifie le digest signé | RC-07 | Refusée par Kyverno, [preuve](docs/preuves/RC-07.md) |
 | 5. Hash d'une dépendance modifié | `pip --require-hashes` | RC-08 | Bloquée, [preuve](docs/preuves/RC-08.md) |
 
 ## Démarrage rapide
@@ -102,7 +102,7 @@ L'exploitation (mettre à jour un outil, traiter une alerte, accorder une except
 - [x] J1 : pipeline complet réussi, images de base par digest
 - [x] J2 : cluster k3d, règle Kyverno `ImageValidatingPolicy`
 - [x] J3 : exceptions, recherche de composant, cinq attaques et mesures écrites
-- [x] Première livraison signée sur `main`, recette sur le cluster (sauf RC-07)
+- [x] Première livraison signée sur `main`, recette complète sur le cluster
 - [ ] J4 : RC-13 par un relecteur, vidéo de moins de deux minutes ([déroulé](docs/video.md), `scripts/demo.sh`)
 
 ## Auteur
