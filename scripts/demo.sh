@@ -14,7 +14,18 @@ PYTHON="${PYTHON:-python3}"
 k="kubectl --context k3d-sealship"
 
 titre() { printf '\n\033[1;36m== %s\033[0m\n' "$*"; sleep 1; }
-commande() { printf '\033[1;33m$ %s\033[0m\n' "$*"; sh -c "$*" 2>&1 | cut -c1-220 || true; sleep "$PAUSE"; }
+# Si Kyverno ne peut pas évaluer la règle à temps (réseau local lent), il refuse par prudence ;
+# on relance alors pour montrer la vraie décision. Le refus d'une attaque n'en dépend pas.
+commande() {
+  printf '\033[1;33m$ %s\033[0m\n' "$*"
+  for _ in 1 2 3; do
+    sortie="$(sh -c "$*" 2>&1 || true)"
+    printf '%s' "$sortie" | grep -qE "failed to evaluate policy|context deadline exceeded" || break
+    sleep 3
+  done
+  printf '%s\n' "$sortie" | cut -c1-220
+  sleep "$PAUSE"
+}
 
 preparer() {
   echo "Recherche de la dernière image livrée..."
@@ -31,9 +42,12 @@ preparer() {
     && COSIGN_PASSWORD="" cosign sign --yes --key cosign.key "$autre" >/dev/null 2>&1)
   rm -rf "$cles"
   printf 'LIVREE=%s\nNON_SIGNEE=%s\nAUTRE=%s\n' "$livree" "$non_signee" "$autre" > "$ETAT"
-  # Premier appel hors caméra : Kyverno télécharge la racine de confiance Sigstore.
-  $k -n attaque run demo-chauffe --image="$livree" --restart=Never >/dev/null 2>&1 || true
-  $k -n attaque delete pod demo-chauffe --wait=false >/dev/null 2>&1 || true
+  # Premiers appels hors caméra : Kyverno télécharge la racine de confiance Sigstore
+  # et résout les registres une première fois.
+  for image in "$livree" "$non_signee" "$autre"; do
+    $k -n attaque run "demo-chauffe-$(date +%s%N)" --image="$image" --restart=Never >/dev/null 2>&1 || true
+  done
+  $k -n attaque delete pods --all --wait=false >/dev/null 2>&1 || true
   "$PYTHON" tools/find_component.py starlette >/dev/null 2>&1 || true
   echo "Prêt. Images enregistrées dans $ETAT (valables 1 h)."
 }
