@@ -164,6 +164,20 @@ def controler_cluster(racine: Path) -> list[str]:
     return ecarts
 
 
+def controler_coherence_python(racine: Path) -> list[str]:
+    """L'image Python du Dockerfile et celles du workflow doivent être la même (même digest)."""
+    motif = re.compile(r"python:[\w.\-]+@sha256:[0-9a-f]{64}")
+    dockerfile = set(motif.findall(lire(racine / "Dockerfile") or ""))
+    workflows = set()
+    dossier = racine / ".github" / "workflows"
+    for chemin in sorted(dossier.glob("*.y*ml")) if dossier.is_dir() else []:
+        workflows |= set(motif.findall(lire(chemin) or ""))
+    references = dockerfile | workflows
+    if len(references) > 1:
+        return [f"ENF-04 images Python différentes entre Dockerfile et workflows : {', '.join(sorted(references))}"]
+    return []
+
+
 CONTROLES = (
     ("Secrets (ENF-01)", controler_secrets),
     ("Workflows (ENF-02, ENF-04)", controler_workflows),
@@ -171,6 +185,7 @@ CONTROLES = (
     ("Dépendances (ENF-03)", controler_dependances),
     ("Dockerfile (ENF-04, ENF-05)", controler_dockerfile),
     ("Cluster (ENF-04)", controler_cluster),
+    ("Image Python cohérente (ENF-04)", controler_coherence_python),
 )
 
 
