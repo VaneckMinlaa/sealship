@@ -6,7 +6,7 @@ En mars 2026, des attaquants ont piégé [75 des 76 tags de l'action GitHub offi
 
 > **État :** la première image a été livrée, signée et attestée sur `main`. Kyverno l'accepte et refuse les images non signées ou signées par une autre identité. Les cinq attaques simulées sont bloquées, chacune avec sa preuve : voir [docs/recette.md](docs/recette.md).
 
-Le besoin, les exigences et les critères de réussite sont dans le [cahier des charges](docs/cahier-des-charges.md).
+Le besoin, les exigences et les critères de réussite sont dans le [cahier des charges](docs/cahier-des-charges.md). Le [bilan de validation](docs/bilan.md) relie chaque exigence à son test et à sa preuve.
 
 ## Architecture
 
@@ -81,7 +81,7 @@ deploy/                   Manifeste de l'API de démonstration
 scripts/                  Créer, déployer, détruire
 tools/                    Recherche d'un composant dans les versions livrées
 recette/                  Tests de recette et attaques simulées
-docs/                     Cahier des charges, installation, exploitation, recette, preuves
+docs/                     Cahier des charges, installation, exploitation, recette, bilan, preuves
 ```
 
 ## Développer
