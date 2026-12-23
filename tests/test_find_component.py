@@ -90,3 +90,28 @@ def test_versions_livrees_associe_chaque_digest_a_ses_tags(monkeypatch):
     versions = fc.versions_livrees("ghcr.io/x/y")
 
     assert [(v.digest, v.tags) for v in versions] == [(livre, ["a" * 40])]
+
+
+def test_cache_negatif_seulement_si_cosign_constate_l_absence(monkeypatch, tmp_path):
+    import subprocess
+
+    monkeypatch.setattr(fc, "CACHE", tmp_path)
+    appels = []
+
+    def faux_cosign(stderr):
+        def run(commande, **_):
+            appels.append(commande)
+            return subprocess.CompletedProcess(commande, 10, stdout="", stderr=stderr)
+        return run
+
+    # Erreur réseau : rien n'est retenu, la vérification est refaite.
+    monkeypatch.setattr(fc.subprocess, "run", faux_cosign("Error: dial tcp: i/o timeout"))
+    assert fc.sbom_verifie("ghcr.io/x/y", "sha256:aa") is None
+    assert fc.sbom_verifie("ghcr.io/x/y", "sha256:aa") is None
+    assert len(appels) == 2
+
+    # Absence de signature constatée : retenue, pas de nouvel appel.
+    monkeypatch.setattr(fc.subprocess, "run", faux_cosign("Error: no signatures found"))
+    assert fc.sbom_verifie("ghcr.io/x/y", "sha256:bb") is None
+    assert fc.sbom_verifie("ghcr.io/x/y", "sha256:bb") is None
+    assert len(appels) == 3

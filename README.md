@@ -47,6 +47,17 @@ flowchart LR
 | 4. Tag déplacé vers une image modifiée | Kyverno vérifie le digest signé | RC-07 | Refusée par Kyverno, [preuve](docs/preuves/RC-07.md) |
 | 5. Hash d'une dépendance modifié | `pip --require-hashes` | RC-08 | Bloquée, [preuve](docs/preuves/RC-08.md) |
 
+## Mesures
+
+| Indicateur | Cible | Mesure |
+| --- | --- | --- |
+| Attaques bloquées | 5 sur 5 | **5 sur 5** |
+| Images légitimes refusées par erreur | 0 | **0 sur 10** |
+| Durée du pipeline complet (médiane de 5 livraisons) | Moins de 10 min | **2,7 min** |
+| Recherche d'un composant dans les versions livrées | Moins de 1 min | **11 s** à froid, 4 s avec cache |
+
+Le détail, les écarts constatés et leur traitement sont dans le [bilan de validation](docs/bilan.md).
+
 ## Démarrage rapide
 
 Sous Linux ou WSL 2, avec Docker :

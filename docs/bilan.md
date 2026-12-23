@@ -22,7 +22,7 @@ Ce document confronte le projet aux conditions de validation de la section 14 du
 | ENF-05 Conteneur sans droits root | Obligatoire | RC-10 | Réussi | [RC-10](preuves/RC-10.md) |
 | ENF-06 Signature sur main uniquement | Obligatoire | RC-02 | Réussi | [RC-02](preuves/RC-02.md) |
 | ENF-07 Refus si Kyverno ne répond pas | Obligatoire | RC-11 | Réussi, avec une observation | [RC-11](preuves/RC-11.md) |
-| ENF-08 Pipeline en moins de 10 minutes | Obligatoire | RC-12 | Voir les indicateurs | [RC-12](preuves/RC-12.md) |
+| ENF-08 Pipeline en moins de 10 minutes | Obligatoire | RC-12 | Réussi : médiane 2,7 min | [RC-12](preuves/RC-12.md) |
 | ENF-09 Installation depuis la documentation | Obligatoire | RC-13 | **Non réalisé** : relecteur à désigner | — |
 
 ENF-01, ENF-02 et ENF-04 sont en plus contrôlées automatiquement à chaque push (`ci/check_repo.py`) : un écart arrête le pipeline.
@@ -34,11 +34,11 @@ ENF-01, ENF-02 et ENF-04 sont en plus contrôlées automatiquement à chaque pus
 | Indicateur | Cible | Valeur mesurée | Atteint | Preuve |
 | --- | --- | --- | --- | --- |
 | Attaques bloquées | 5 sur 5 | 5 sur 5 | Oui | RC-03, RC-05 à RC-08 |
-| Images légitimes refusées par erreur | 0 | 0 sur 10 | Oui | [IND-faux-refus](preuves/IND-faux-refus.md) |
-| Durée du pipeline | Moins de 10 minutes | Voir [RC-12](preuves/RC-12.md) | Voir RC-12 | [RC-12](preuves/RC-12.md) |
-| Recherche d'un composant | Moins de 1 minute | 9 s à froid, 5 s avec cache | Oui | [RC-09](preuves/RC-09.md) |
+| Images légitimes refusées par erreur | 0 | 0 sur 10, avec cinq versions livrées | Oui | [IND-faux-refus](preuves/IND-faux-refus.md) |
+| Durée du pipeline | Moins de 10 minutes | 2,7 min (médiane de cinq pipelines complets sur main) | Oui | [RC-12](preuves/RC-12.md) |
+| Recherche d'un composant | Moins de 1 minute | 11 s à froid, 4 s avec cache, sur cinq versions livrées | Oui | [RC-09](preuves/RC-09.md) |
 
-**Condition 2 : remplie** dès que RC-12 porte sur cinq pipelines complets.
+**Condition 2 : remplie.** Les quatre cibles sont atteintes.
 
 ## Condition 3 : installation par une personne extérieure
 
@@ -52,6 +52,7 @@ ENF-01, ENF-02 et ENF-04 sont en plus contrôlées automatiquement à chaque pus
 | Le scan hebdomadaire écrasait le tag de l'image livrée | Corrigé avant la première livraison : rescan du SBOM attesté de la dernière image livrée |
 | La recherche de composant affichait un digest erroné | Corrigé, test de régression, RC-09 vérifie le digest exact |
 | RC-07 joué sur ttl.sh plutôt que GHCR | Copie exacte avec signature ; même mécanisme. Variante GHCR disponible |
+| La recherche à froid revérifie chaque image de branche : sa durée croît avec leur nombre | Cache négatif de 24 h ; purge périodique des images de branche (exploitation) |
 | Erreurs réseau transitoires du cluster local (Docker Desktop) | Refus par prudence (`failurePolicy: Fail`). Les scripts relancent et consignent chaque tentative |
 
 ## Reste à faire par le porteur

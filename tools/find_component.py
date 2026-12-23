@@ -161,17 +161,31 @@ def digest_du_tag(image: str, tag: str, jeton: str) -> str | None:
         return None
 
 
+# Une image de branche n'est jamais signée par le pipeline : son absence de signature est
+# retenue 24 h pour ne pas la revérifier à chaque recherche. Seule une absence constatée
+# par Cosign est retenue, jamais une erreur réseau.
+DUREE_CACHE_NEGATIF = 24 * 3600
+MOTIFS_NON_LIVREE = ("no signatures found", "no matching attestations", "no matching signatures")
+
+
 def sbom_verifie(image: str, digest: str) -> dict | None:
     """Renvoie le SBOM attesté par le pipeline, ou None si l'image n'est pas livrée."""
-    cache = CACHE / f"{digest.replace(':', '-')}.json"
+    base = digest.replace(":", "-")
+    cache = CACHE / f"{base}.json"
+    non_livree = CACHE / f"{base}.non-livree"
     if cache.is_file():
         return json.loads(cache.read_text(encoding="utf-8"))
+    if non_livree.is_file() and time.time() - non_livree.stat().st_mtime < DUREE_CACHE_NEGATIF:
+        return None
     commande = [
         "cosign", "verify-attestation", f"{image}@{digest}", "--type", "cyclonedx",
         "--certificate-identity", IDENTITE, "--certificate-oidc-issuer", EMETTEUR,
     ]
     resultat = subprocess.run(commande, capture_output=True, text=True, timeout=120)
     if resultat.returncode != 0:
+        if any(m in resultat.stderr for m in MOTIFS_NON_LIVREE):
+            CACHE.mkdir(parents=True, exist_ok=True)
+            non_livree.touch()
         return None
     sbom = extraire_sbom(resultat.stdout)
     if sbom is not None:
