@@ -17,7 +17,7 @@ Chaque test de la section 9 du cahier des charges est rejoué par un script, qui
 | RC-09 | EF-09 | Composant présent, puis absent | `rc-09-recherche-composant.sh` | Poste local et GHCR | Réussi | [RC-09](preuves/RC-09.md) |
 | RC-10 | ENF-01, ENF-02, ENF-04, ENF-05 | Dépôt, versions, digests, utilisateur | `rc-10-controle-depot.sh` | Poste local ; la partie dépôt tourne aussi à chaque push | Réussi, sur la dernière image livrée | [RC-10](preuves/RC-10.md) |
 | RC-11 | ENF-07 | Kyverno ne répond pas | `rc-11-kyverno-arrete.sh` | Cluster k3d | Réussi, avec une observation (voir plus bas) | [RC-11](preuves/RC-11.md) |
-| RC-12 | ENF-08 | Médiane de cinq pipelines complets | `mesurer_pipeline.py` | API GitHub | En cours : 1 pipeline complet sur 5 (2,8 min) ; à remesurer après quatre autres livraisons | [RC-12](preuves/RC-12.md) |
+| RC-12 | ENF-08 | Médiane de cinq pipelines complets | `mesurer_pipeline.py` | API GitHub | Réussi : médiane 2,7 min sur cinq pipelines complets | [RC-12](preuves/RC-12.md) |
 | RC-13 | ENF-09 | Installation par une autre personne | Procédure ci-dessous | Poste d'un relecteur | Relecteur à désigner (point ouvert n° 2) | — |
 
 Les scripts se lancent depuis la racine du dépôt, sous Linux ou WSL : `sh recette/<script>`. Les prérequis sont dans [installation.md](installation.md).
@@ -27,9 +27,9 @@ Les scripts se lancent depuis la racine du dépôt, sous Linux ou WSL : `sh rece
 | Indicateur | Cible | Mesure | Valeur | Source |
 | --- | --- | --- | --- | --- |
 | Attaques bloquées | 5 sur 5 | RC-03, RC-05 à RC-08 | **5 sur 5** (RC-03, RC-05, RC-06, RC-07, RC-08) | Preuves ci-dessus |
-| Images légitimes refusées par erreur | 0 | `indicateur-faux-refus.sh` (dix déploiements) | 0 sur 10 | [IND-faux-refus](preuves/IND-faux-refus.md) |
-| Durée du pipeline | Moins de 10 minutes | Médiane de cinq runs complets (RC-12) | 2,8 min pour le seul pipeline complet mesuré sur main (médiane de cinq à compléter) ; environ 2,5 min sur les runs de branche | [RC-12](preuves/RC-12.md) |
-| Recherche d'un composant | Moins de 1 minute | RC-09 | 9 s à froid, 5 s avec cache | [RC-09](preuves/RC-09.md) |
+| Images légitimes refusées par erreur | 0 | `indicateur-faux-refus.sh` (dix déploiements, cinq versions livrées) | 0 sur 10 | [IND-faux-refus](preuves/IND-faux-refus.md) |
+| Durée du pipeline | Moins de 10 minutes | Médiane de cinq runs complets (RC-12) | **2,7 min** | [RC-12](preuves/RC-12.md) |
+| Recherche d'un composant | Moins de 1 minute | RC-09 | 11 s à froid, 4 s avec cache (5 versions livrées) | [RC-09](preuves/RC-09.md) |
 
 ## Écarts et observations
 
