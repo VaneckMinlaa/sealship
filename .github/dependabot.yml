@@ -1,0 +1,27 @@
+# Propose chaque semaine la mise à jour des versions épinglées (section 12, « Mettre à jour un outil »).
+# Dependabot remplace le SHA de commit d'une action ou le digest d'une image en même
+# temps que sa version : l'épinglage (ENF-02, ENF-04) est conservé.
+# Chaque proposition passe par le pipeline et la revue du mainteneur (CODEOWNERS).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: "Met à jour"
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: "Met à jour"
+    ignore:
+      # Python reste en 3.13 : un changement de version mineure se décide à la main.
+      - dependency-name: python
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]

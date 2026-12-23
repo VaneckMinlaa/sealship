@@ -22,7 +22,7 @@ def projet_minimal(tmp_path):
     workflows = tmp_path / ".github" / "workflows"
     workflows.mkdir(parents=True)
     (workflows / "ci.yml").write_text(
-        "jobs:\n  t:\n    container:\n      image: python:3.13" + DIGEST + "\n"
+        "jobs:\n  t:\n    container:\n      image: python:3.13-slim" + DIGEST + "\n"
         "    steps:\n      - uses: actions/checkout@" + "d" * 40 + " # v7\n",
         encoding="utf-8",
     )
@@ -87,3 +87,10 @@ def test_secrets_detectes(tmp_path):
     (racine / "cosign.key").write_text("x", encoding="utf-8")
     ecarts = check_repo.controler(racine)
     assert sum("ENF-01" in e for e in ecarts) == 3
+
+
+def test_image_python_incoherente(tmp_path):
+    racine = projet_minimal(tmp_path)
+    autre = "@sha256:" + "e" * 64
+    (racine / "Dockerfile").write_text(f"FROM python:3.13-slim{autre}\nUSER 10001\n", encoding="utf-8")
+    assert any("images Python différentes" in e for e in check_repo.controler(racine))
